@@ -165,11 +165,29 @@ B<are not> chainable.
 
 use Carp                   qw(croak);
 use File::Basename         ();
+use Encode                 qw(decode FB_CROAK);
 use Params::Util 1.05      qw(_INSTANCE _INSTANCEDOES);
 use Email::MIME 1.943      ();
 use Email::MIME::Creator   ();
 use Email::Sender::Simple  ();
 use Module::Runtime        qw(require_module);
+
+# A name from the filesystem is bytes, and Email::MIME's build of a
+# Content-Disposition wants characters.  Given bytes it takes each byte for a
+# character and encodes them again, so "Ü" written in two bytes comes out as
+# four: the header says %C3%83%C2%9C where it should say %C3%9C, and the
+# unidecoded fallback says "Aoe" where it should say "U".  See GH#48.
+#
+# So a name that is not already characters is decoded here.  A name that is
+# not UTF-8 is left as it came: decoding a latin-1 filename is a guess about
+# the filesystem's encoding, and Email::MIME::ContentType's own $P{ASCII}
+# tests read a byte string byte-wise anyway.
+sub _decode_name {
+  my ($name) = @_;
+  return $name if !defined $name || utf8::is_utf8($name);
+  my $decoded = eval { decode('UTF-8', $name, FB_CROAK) };
+  return defined $decoded ? $decoded : $name;
+}
 
 #####################################################################
 # Constructor and Accessors
@@ -591,6 +609,9 @@ sub attach_file {
   $name = File::Basename::basename($name);
 
   croak("basename somehow returned undef") unless defined $name;
+
+  # And make it characters, because it came from the filesystem as bytes.
+  $name = _decode_name($name);
 
   # Now attach as normal
   $self->attach( $body, name => $name, filename => $name, @_ );
