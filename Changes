@@ -1,6 +1,9 @@
 Revision history for Perl extension Email::Stuffer
 
 {{$NEXT}}
+        - attaching a file whose name is not ASCII no longer sends a name
+          encoded twice, so a reader gets the file's own name back
+          (GH#48)
 
 0.020     2023-01-10 20:49:42-05:00 America/New_York
         - improve documentation to eliminate errors and be easier to link into
